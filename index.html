@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <meta name="description" content="Notas grupales — chat compartido de notas" />
+  <title>NotasChat</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f4f0;
+      --surface: #ffffff;
+      --surface2: #f0ede7;
+      --border: rgba(0,0,0,0.10);
+      --text: #1c1c1c;
+      --text2: #6b6b6b;
+      --accent: #4f46e5;
+      --accent-light: #ede9fe;
+      --accent-text: #3730a3;
+      --bubble-own: #4f46e5;
+      --bubble-own-text: #ffffff;
+      --bubble-other: #ffffff;
+      --bubble-other-text: #1c1c1c;
+      --radius: 18px;
+      --shadow: 0 1px 3px rgba(0,0,0,0.08);
+      --header-h: 60px;
+      --input-h: 72px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f14;
+        --surface: #1a1a24;
+        --surface2: #252532;
+        --border: rgba(255,255,255,0.08);
+        --text: #f0efed;
+        --text2: #9d9bac;
+        --accent: #6d65f0;
+        --accent-light: #1e1b4b;
+        --accent-text: #a5b4fc;
+        --bubble-own: #5b54f0;
+        --bubble-own-text: #ffffff;
+        --bubble-other: #1e1e2c;
+        --bubble-other-text: #f0efed;
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── SETUP SCREEN ── */
+    #setup-screen {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    .setup-card {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: 24px;
+      padding: 2.5rem 2rem;
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+    }
+
+    .setup-logo {
+      width: 64px;
+      height: 64px;
+      background: var(--accent-light);
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1.5rem;
+    }
+
+    .setup-logo svg { width: 32px; height: 32px; }
+
+    .setup-card h1 {
+      font-size: 22px;
+      font-weight: 600;
+      margin-bottom: 0.4rem;
+      color: var(--text);
+    }
+
+    .setup-card p {
+      font-size: 14px;
+      color: var(--text2);
+      margin-bottom: 1.75rem;
+      line-height: 1.5;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 1.25rem;
+    }
+
+    .input-group label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text2);
+      text-align: left;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .input-group input {
+      padding: 12px 14px;
+      border: 0.5px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .input-group input:focus {
+      border-color: var(--accent);
+    }
+
+    .avatar-picker {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .av-option {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      cursor: pointer;
+      border: 2.5px solid transparent;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+
+    .av-option:hover { transform: scale(1.1); }
+    .av-option.selected { border-color: var(--accent); }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn-primary:hover { opacity: 0.9; }
+    .btn-primary:active { transform: scale(0.98); }
+
+    /* ── APP ── */
+    #app { flex: 1; display: none; flex-direction: column; height: 100dvh; }
+    #app.visible { display: flex; }
+
+    /* header */
+    .header {
+      height: var(--header-h);
+      background: var(--surface);
+      border-bottom: 0.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 12px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .header-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .header-icon svg { width: 18px; height: 18px; }
+
+    .header-info { flex: 1; }
+    .header-info h2 { font-size: 15px; font-weight: 600; }
+    .header-info span { font-size: 12px; color: var(--text2); }
+
+    .header-actions { display: flex; gap: 4px; }
+
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text2);
+      transition: background 0.15s;
+    }
+
+    .icon-btn:hover { background: var(--surface2); color: var(--text); }
+    .icon-btn svg { width: 18px; height: 18px; }
+
+    /* messages */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      scroll-behavior: smooth;
+    }
+
+    #messages::-webkit-scrollbar { width: 4px; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* date divider */
+    .date-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+      color: var(--text2);
+      font-size: 11px;
+    }
+
+    .date-divider::before, .date-divider::after {
+      content: '';
+      flex: 1;
+      height: 0.5px;
+      background: var(--border);
+    }
+
+    /* message row */
+    .msg-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      animation: fadeIn 0.2s ease;
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .msg-row.own { flex-direction: row-reverse; }
+    .msg-row.own .msg-bubble { background: var(--bubble-own); color: var(--bubble-own-text); }
+    .msg-row.own .msg-meta { text-align: right; }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+      background: var(--surface2);
+    }
+
+    .avatar.hidden { visibility: hidden; }
+
+    .msg-content { display: flex; flex-direction: column; max-width: min(72%, 480px); gap: 2px; }
+    .msg-row.own .msg-content { align-items: flex-end; }
+
+    .msg-name { font-size: 11px; color: var(--text2); padding: 0 4px; }
+
+    .msg-bubble {
+      background: var(--bubble-other);
+      color: var(--bubble-other-text);
+      padding: 9px 13px;
+      border-radius: 18px 18px 18px 4px;
+      font-size: 15px;
+      line-height: 1.45;
+      word-break: break-word;
+      box-shadow: var(--shadow);
+      white-space: pre-wrap;
+    }
+
+    .msg-row.own .msg-bubble {
+      border-radius: 18px 18px 4px 18px;
+    }
+
+    .msg-meta {
+      font-size: 10px;
+      color: var(--text2);
+      padding: 0 4px;
+    }
+
+    /* system message */
+    .sys-msg {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text2);
+      padding: 4px 0;
+    }
+
+    /* typing area */
+    .input-bar {
+      height: var(--input-h);
+      background: var(--surface);
+      border-top: 0.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    #msg-input {
+      flex: 1;
+      padding: 10px 14px;
+      border: 0.5px solid var(--border);
+      border-radius: 24px;
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 15px;
+      resize: none;
+      outline: none;
+      line-height: 1.4;
+      max-height: 120px;
+      overflow-y: auto;
+      font-family: inherit;
+      transition: border-color 0.15s;
+    }
+
+    #msg-input:focus { border-color: var(--accent); }
+    #msg-input::placeholder { color: var(--text2); }
+
+    .send-btn {
+      width: 40px;
+      height: 40px;
+      background: var(--accent);
+      border: none;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .send-btn:hover { opacity: 0.9; }
+    .send-btn:active { transform: scale(0.93); }
+    .send-btn svg { width: 18px; height: 18px; }
+
+    /* search overlay */
+    .search-bar {
+      background: var(--surface);
+      border-bottom: 0.5px solid var(--border);
+      padding: 8px 12px;
+      display: none;
+    }
+
+    .search-bar.visible { display: block; }
+
+    .search-bar input {
+      width: 100%;
+      padding: 8px 14px;
+      border: 0.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+
+    /* empty state */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      color: var(--text2);
+      padding: 2rem;
+      text-align: center;
+    }
+
+    .empty-state svg { width: 48px; height: 48px; opacity: 0.3; }
+    .empty-state p { font-size: 14px; line-height: 1.6; }
+
+    /* toast */
+    .toast {
+      position: fixed;
+      bottom: 90px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: var(--text);
+      color: var(--bg);
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* highlight search */
+    .highlight { background: #fde047; color: #1a1a1a; border-radius: 2px; }
+
+    /* online badge */
+    .online-dot {
+      width: 8px; height: 8px;
+      background: #22c55e;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- SETUP SCREEN -->
+<div id="setup-screen">
+  <div class="setup-card">
+    <div class="setup-logo">
+      <svg viewBox="0 0 32 32" fill="none">
+        <path d="M4 8C4 5.79 5.79 4 8 4h16c2.21 0 4 1.79 4 4v12c0 2.21-1.79 4-4 4H18l-4 4-4-4H8c-2.21 0-4-1.79-4-4V8z" fill="#4f46e5" fill-opacity=".2" stroke="#4f46e5" stroke-width="1.5"/>
+        <path d="M10 12h12M10 17h8" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <h1>NotasChat</h1>
+    <p>Chat grupal de notas compartidas. Elige tu nombre y emoji para empezar.</p>
+
+    <div class="input-group">
+      <label>Tu nombre</label>
+      <input type="text" id="setup-name" placeholder="Ej: Ana, Pedro…" maxlength="24" autocomplete="off" />
+    </div>
+
+    <div class="input-group">
+      <label>Tu emoji</label>
+    </div>
+    <div class="avatar-picker" id="avatar-picker">
+      <!-- populated by JS -->
+    </div>
+
+    <button class="btn-primary" id="start-btn">Entrar al chat</button>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <div class="header">
+    <div class="header-icon">
+      <svg viewBox="0 0 20 20" fill="none">
+        <path d="M2 5C2 3.9 2.9 3 4 3h12c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2h-3l-3 3-3-3H4c-1.1 0-2-.9-2-2V5z" fill="#4f46e5" fill-opacity=".2" stroke="#4f46e5" stroke-width="1.2"/>
+        <path d="M6 7.5h8M6 11h5" stroke="#4f46e5" stroke-width="1.2" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="header-info">
+      <h2>NotasChat</h2>
+      <span id="online-info"><span class="online-dot"></span>chat grupal</span>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="search-toggle-btn" title="Buscar mensajes">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <circle cx="8.5" cy="8.5" r="4.5"/><path d="M14 14l3 3"/>
+        </svg>
+      </button>
+      <button class="icon-btn" id="clear-btn" title="Limpiar historial">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6h12l-1.5 10H5.5L4 6zM2 6h16M8 6V4h4v2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="search-bar" id="search-bar">
+    <input type="text" id="search-input" placeholder="Buscar en mensajes…" />
+  </div>
+
+  <div id="messages"></div>
+
+  <div class="input-bar">
+    <textarea id="msg-input" rows="1" placeholder="Escribe una nota…" maxlength="2000"></textarea>
+    <button class="send-btn" id="send-btn">
+      <svg viewBox="0 0 20 20" fill="white">
+        <path d="M3 10l15-7-7 15-2.5-5.5L3 10zm0 0l8 2.5"/>
+        <path d="M18 3L10 12.5M18 3l-7 17-2.8-6.2L18 3z" fill="none" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'notaschat_messages';
+const USER_KEY = 'notaschat_user';
+const AVATARS = ['🦊','🐬','🌿','🌙','⚡','🎸','🍄','🐢','🌸','🦋','🔥','🎯','🦄','🐙','🌊'];
+
+let currentUser = null;
+let messages = [];
+let searchActive = false;
+let searchQuery = '';
+
+// ─── PERSISTENCE ───
+function saveMessages() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(messages)); } catch(e) {}
+}
+
+function loadMessages() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch(e) { return []; }
+}
+
+function saveUser(user) {
+  try { localStorage.setItem(USER_KEY, JSON.stringify(user)); } catch(e) {}
+}
+
+function loadUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e) { return null; }
+}
+
+// ─── SETUP ───
+const avatarPicker = document.getElementById('avatar-picker');
+let selectedAvatar = AVATARS[0];
+
+AVATARS.forEach((em, i) => {
+  const el = document.createElement('div');
+  el.className = 'av-option' + (i === 0 ? ' selected' : '');
+  el.textContent = em;
+  el.style.background = `hsl(${i*24},50%,92%)`;
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.av-option').forEach(x => x.classList.remove('selected'));
+    el.classList.add('selected');
+    selectedAvatar = em;
+  });
+  avatarPicker.appendChild(el);
+});
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  const name = document.getElementById('setup-name').value.trim();
+  if (!name) { showToast('Escribe tu nombre'); return; }
+  currentUser = { name, avatar: selectedAvatar, id: Date.now().toString(36) };
+  saveUser(currentUser);
+  enterApp();
+});
+
+function enterApp() {
+  document.getElementById('setup-screen').style.display = 'none';
+  const app = document.getElementById('app');
+  app.classList.add('visible');
+
+  messages = loadMessages();
+  renderAllMessages();
+  scrollToBottom();
+
+  // post join message if first time today
+  const todayJoins = messages.filter(m =>
+    m.type === 'system' &&
+    m.text.includes(currentUser.name) &&
+    new Date(m.ts).toDateString() === new Date().toDateString()
+  );
+  if (todayJoins.length === 0) {
+    addSystemMessage(`${currentUser.avatar} ${currentUser.name} se unió al chat`);
+  }
+}
+
+// ─── AUTO-LOGIN ───
+window.addEventListener('DOMContentLoaded', () => {
+  const saved = loadUser();
+  if (saved) {
+    currentUser = saved;
+    enterApp();
+  }
+});
+
+// ─── RENDER ───
+function formatTime(ts) {
+  return new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatDate(ts) {
+  const d = new Date(ts);
+  const today = new Date();
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Hoy';
+  if (d.toDateString() === yesterday.toDateString()) return 'Ayer';
+  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
+}
+
+function escapeHTML(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlightText(text, query) {
+  if (!query) return escapeHTML(text);
+  const escaped = escapeHTML(text);
+  const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')})`, 'gi');
+  return escaped.replace(re, '<mark class="highlight">$1</mark>');
+}
+
+function renderAllMessages() {
+  const container = document.getElementById('messages');
+  const filtered = searchQuery
+    ? messages.filter(m => m.text && m.text.toLowerCase().includes(searchQuery.toLowerCase()))
+    : messages;
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="4" y="8" width="40" height="32" rx="6"/>
+          <path d="M14 20h20M14 27h12" stroke-linecap="round"/>
+        </svg>
+        <p>${searchQuery ? 'Sin resultados para "' + escapeHTML(searchQuery) + '"' : 'Sin mensajes aún.<br>Escribe la primera nota.'}</p>
+      </div>`;
+    return;
+  }
+
+  let html = '';
+  let lastDate = '';
+  let lastSender = '';
+
+  filtered.forEach((msg, i) => {
+    const dateStr = formatDate(msg.ts);
+    if (dateStr !== lastDate) {
+      html += `<div class="date-divider">${dateStr}</div>`;
+      lastDate = dateStr;
+      lastSender = '';
+    }
+
+    if (msg.type === 'system') {
+      html += `<div class="sys-msg">${escapeHTML(msg.text)}</div>`;
+      lastSender = '';
+      return;
+    }
+
+    const isOwn = msg.userId === currentUser.id;
+    const showAvatar = lastSender !== msg.userId;
+    lastSender = msg.userId;
+
+    const rowClass = isOwn ? 'msg-row own' : 'msg-row';
+    const avatarHTML = `<div class="avatar${showAvatar ? '' : ' hidden'}">${escapeHTML(msg.avatar)}</div>`;
+    const nameHTML = (!isOwn && showAvatar) ? `<span class="msg-name">${escapeHTML(msg.name)}</span>` : '';
+    const bodyText = highlightText(msg.text, searchQuery);
+
+    html += `
+      <div class="${rowClass}" data-id="${msg.id}">
+        ${avatarHTML}
+        <div class="msg-content">
+          ${nameHTML}
+          <div class="msg-bubble">${bodyText}</div>
+          <span class="msg-meta">${formatTime(msg.ts)}</span>
+        </div>
+      </div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+function scrollToBottom(smooth = true) {
+  const c = document.getElementById('messages');
+  c.scrollTo({ top: c.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
+}
+
+// ─── SEND ───
+function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  const msg = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    userId: currentUser.id,
+    name: currentUser.name,
+    avatar: currentUser.avatar,
+    text,
+    ts: Date.now(),
+    type: 'message'
+  };
+
+  messages.push(msg);
+  saveMessages();
+  input.value = '';
+  input.style.height = 'auto';
+  renderAllMessages();
+  scrollToBottom();
+}
+
+function addSystemMessage(text) {
+  const msg = { id: Date.now().toString(36), type: 'system', text, ts: Date.now() };
+  messages.push(msg);
+  saveMessages();
+  renderAllMessages();
+  scrollToBottom();
+}
+
+// ─── EVENTS ───
+document.getElementById('send-btn').addEventListener('click', sendMessage);
+
+document.getElementById('msg-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+
+document.getElementById('msg-input').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+});
+
+// search
+document.getElementById('search-toggle-btn').addEventListener('click', () => {
+  searchActive = !searchActive;
+  const bar = document.getElementById('search-bar');
+  bar.classList.toggle('visible', searchActive);
+  if (!searchActive) {
+    searchQuery = '';
+    document.getElementById('search-input').value = '';
+    renderAllMessages();
+  } else {
+    document.getElementById('search-input').focus();
+  }
+});
+
+document.getElementById('search-input').addEventListener('input', function() {
+  searchQuery = this.value.trim();
+  renderAllMessages();
+  if (!searchQuery) scrollToBottom(false);
+});
+
+// clear
+document.getElementById('clear-btn').addEventListener('click', () => {
+  if (!confirm('¿Borrar todos los mensajes? No se puede deshacer.')) return;
+  messages = [];
+  saveMessages();
+  renderAllMessages();
+  showToast('Historial borrado');
+});
+
+// ─── TOAST ───
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ─── STORAGE SYNC (multi-tab) ───
+window.addEventListener('storage', e => {
+  if (e.key === STORAGE_KEY) {
+    messages = loadMessages();
+    renderAllMessages();
+    scrollToBottom();
+  }
+});
+
+// ─── SERVICE WORKER ───
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
